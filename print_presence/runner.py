@@ -60,6 +60,22 @@ def clear_busy_marker() -> None:
         log.warning("Could not remove the busy marker: %s", e)
 
 
+class FinishedTimer:
+    """Tells when "Print finished" has been shown long enough; printers report it indefinitely."""
+
+    def __init__(self) -> None:
+        self.since: float | None = None
+
+    def expired(self, state: State, after: float, now: float) -> bool:
+        if state == State.FINISHED:
+            if self.since is None:
+                self.since = now
+            return after > 0 and now - self.since >= after
+        if state != State.OFFLINE:  # a dropped connection doesn't restart the countdown
+            self.since = None
+        return False
+
+
 # (statuses of all printers, index of the one shown in Discord, Discord connected)
 StatusCallback = Callable[[list[PrinterStatus], int, bool], None]
 
@@ -93,6 +109,7 @@ def presence_options(cfg: dict[str, Any]) -> dict[str, Any]:
         "hide_job": opts.get("hide_job", False),
         "button": opts.get("button", True),
         "busy_marker": opts.get("busy_marker", False),
+        "clear_finished_after": opts.get("clear_finished_after", 0),
         "custom": custom_options(opts),
     }
 
@@ -155,6 +172,7 @@ class Runner:
         discord = DiscordPresence(client_id)
         images = [self._large_image(client_id, p) for p in configs]
         clocks = [PrintClock() for _ in printers]
+        finished = [FinishedTimer() for _ in printers]
         featured = 0
         last_sent = 0.0
         marked = False
@@ -178,10 +196,12 @@ class Runner:
                 opts = self._opts
                 statuses = [p.status() for p in printers]
                 starts = [clock.update(st) for clock, st in zip(clocks, statuses)]
+                expired = [timer.expired(st.state, opts["clear_finished_after"], time.monotonic())
+                           for timer, st in zip(finished, statuses)]
                 featured = pick_featured(statuses, featured)
                 status = statuses[featured]
                 activity = None
-                if status.state != State.IDLE or opts["show_idle"]:
+                if not expired[featured] and (status.state != State.IDLE or opts["show_idle"]):
                     activity = build_activity(status, printers[featured].name, opts["lang"],
                                               large_image=images[featured], hide_job=opts["hide_job"],
                                               button=opts["button"], custom=opts["custom"],
