@@ -57,6 +57,7 @@ SERIAL_PREFIXES = {
     "094": "H2D",
     "239": "H2D Pro",
     "093": "H2S",
+    "22E": "P2S",
 }
 
 
