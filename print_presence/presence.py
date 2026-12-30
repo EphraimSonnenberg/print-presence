@@ -133,7 +133,7 @@ DEFAULT_TEMPLATES: dict[str, Any] = {
     "button_url": "",
 }
 VARIABLES = ("status", "job", "layer", "progress", "remaining", "eta", "filament", "material", "color",
-             "nozzle", "bed", "temps", "printer", "layer_num", "total_layers")
+             "nozzle", "bed", "temps", "printer", "model", "layer_num", "total_layers")
 
 _GROUP = re.compile(r"\[([^\[\]]*)\]")
 _FIELD = re.compile(r"\{(\w+)\}")
@@ -272,6 +272,7 @@ def template_values(status: PrinterStatus, printer_name: str, lang: str = "en", 
         "bed": bed,
         "temps": temps,
         "printer": printer_name or "",
+        "model": (printer_name or "").removeprefix("Bambu Lab").strip(),
     }
 
 
