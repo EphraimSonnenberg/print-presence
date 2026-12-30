@@ -84,6 +84,14 @@ The **Constructor** tab lets you write every line of the status yourself. Turn o
 | `{progress}` | 42% | | `{printer}` | Bambu Lab P1S |
 | `{remaining}` / `{eta}` | 1h 23m / 18:45 | | | |
 
+## Hiding other presence tools while printing (optional)
+
+Set `busy_marker = true` under `[presence]` (desktop app: `"busy_marker": true` in the `presence`
+section of `settings.json`). While a print is preparing, running or paused and shown in Discord,
+`~/.cache/print-presence-busy` holds the Unix time until which the marker is valid. Another tool can
+hide its own status until then, for example
+[agent-discord-presence](https://github.com/coolguy1333/agent-discord-presence) with `hideWhilePrinting`.
+
 ## Own Discord application (optional)
 
 By default the app uses the shared Print Presence application — icons are already uploaded, nothing to do.

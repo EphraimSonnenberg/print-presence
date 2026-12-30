@@ -34,6 +34,32 @@ PRIORITY = {
     State.OFFLINE: 0,
 }
 
+BUSY_STATES = (State.PREPARING, State.PRINTING, State.PAUSED)
+
+
+def busy_marker_path() -> Path:
+    return Path.home() / ".cache" / "print-presence-busy"
+
+
+def write_busy_marker(expires: float) -> None:
+    """Tell other presence tools a print is on screen. The file holds when to stop believing it."""
+    path = busy_marker_path()
+    tmp = path.with_suffix(".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(str(int(expires)), encoding="ascii")
+        tmp.replace(path)
+    except OSError as e:
+        log.warning("Could not write %s: %s", path, e)
+
+
+def clear_busy_marker() -> None:
+    try:
+        busy_marker_path().unlink(missing_ok=True)
+    except OSError as e:
+        log.warning("Could not remove the busy marker: %s", e)
+
+
 # (statuses of all printers, index of the one shown in Discord, Discord connected)
 StatusCallback = Callable[[list[PrinterStatus], int, bool], None]
 
@@ -66,6 +92,7 @@ def presence_options(cfg: dict[str, Any]) -> dict[str, Any]:
         "show_idle": opts.get("show_when_idle", True),
         "hide_job": opts.get("hide_job", False),
         "button": opts.get("button", True),
+        "busy_marker": opts.get("busy_marker", False),
         "custom": custom_options(opts),
     }
 
@@ -130,6 +157,7 @@ class Runner:
         clocks = [PrintClock() for _ in printers]
         featured = 0
         last_sent = 0.0
+        marked = False
         for printer in printers:
             printer.start()
         try:
@@ -152,12 +180,6 @@ class Runner:
                 starts = [clock.update(st) for clock, st in zip(clocks, statuses)]
                 featured = pick_featured(statuses, featured)
                 status = statuses[featured]
-                # Marker file while the printer is busy, so other presence tools can step aside.
-                flag = Path.home() / ".cache" / "print-presence-busy"
-                if status.state in (State.PRINTING, State.PAUSED, State.PREPARING):
-                    flag.touch()
-                else:
-                    flag.unlink(missing_ok=True)
                 activity = None
                 if status.state != State.IDLE or opts["show_idle"]:
                     activity = build_activity(status, printers[featured].name, opts["lang"],
@@ -165,10 +187,19 @@ class Runner:
                                               button=opts["button"], custom=opts["custom"],
                                               started=starts[featured])
                 discord.set(activity)
+                busy = (opts["busy_marker"] and discord.connected and activity is not None
+                        and status.state in BUSY_STATES)
+                if busy:
+                    write_busy_marker(time.time() + 2 * interval + 10)
+                elif marked:
+                    clear_busy_marker()
+                marked = busy
                 last_sent = time.monotonic()
                 if self.on_status:
                     self.on_status(statuses, featured, discord.connected)
         finally:
+            if marked:
+                clear_busy_marker()
             discord.close()
             for printer in printers:
                 printer.stop()
