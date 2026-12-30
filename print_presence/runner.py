@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from pathlib import Path
 from typing import Any, Callable
 
 from .i18n import LANGUAGES, resolve, tr
@@ -151,6 +152,12 @@ class Runner:
                 starts = [clock.update(st) for clock, st in zip(clocks, statuses)]
                 featured = pick_featured(statuses, featured)
                 status = statuses[featured]
+                # Marker file while the printer is busy, so other presence tools can step aside.
+                flag = Path.home() / ".cache" / "print-presence-busy"
+                if status.state in (State.PRINTING, State.PAUSED, State.PREPARING):
+                    flag.touch()
+                else:
+                    flag.unlink(missing_ok=True)
                 activity = None
                 if status.state != State.IDLE or opts["show_idle"]:
                     activity = build_activity(status, printers[featured].name, opts["lang"],
